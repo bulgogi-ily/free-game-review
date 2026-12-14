@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.DS_Store
+
+# Stockfish builds are copied from node_modules/stockfish by tools/copy-engine.mjs
+web/engine/stockfish-19*.js
+web/engine/stockfish-19*.wasm

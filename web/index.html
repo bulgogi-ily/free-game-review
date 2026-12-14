@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.chess.com https://lichess.org; worker-src 'self'">
+  <title>Free Game Review</title>
+  <link rel="icon" href="icons/icon32.png">
+  <link rel="stylesheet" href="lib/chessground.base.css">
+  <link rel="stylesheet" href="lib/chessground.brown.css">
+  <link rel="stylesheet" href="lib/chessground.cburnett.css">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img src="icons/icon48.png" alt=""><span>Free Game Review</span></div>
+    <nav class="mainnav">
+      <a href="#/review" data-nav="review">Game Review</a>
+      <a href="#/openings" data-nav="openings">Openings</a>
+    </nav>
+    <div class="top-right">
+      <span class="engine-tag" id="engine-tag">Stockfish 19</span>
+      <button class="btn ghost icon" id="btn-settings" title="Settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================== Home: paste a game ===================== -->
+  <main id="view-home" class="view home" hidden>
+    <div class="home-inner">
+      <h1>Review any game</h1>
+      <p class="lead">Paste a chess.com or lichess link, or a PGN. Stockfish 19 analyses it right here on your computer.</p>
+      <form id="paste-form" class="paste-box">
+        <textarea id="paste-input" rows="1" spellcheck="false" autocomplete="off"
+          placeholder="https://www.chess.com/game/live/123456789"></textarea>
+        <button class="btn primary big" type="submit">Review</button>
+      </form>
+      <div id="clip-suggest" class="clip-suggest" hidden>
+        <span>Copied game link:</span> <code id="clip-text"></code>
+        <button class="btn small primary" id="clip-go">Review it</button>
+        <button class="btn small ghost" id="clip-dismiss" aria-label="Dismiss">✕</button>
+      </div>
+      <p id="home-status" class="status" role="status"></p>
+
+      <div class="home-cols">
+        <section class="home-card">
+          <div class="card-head">
+            <h2>Your chess.com games</h2>
+            <form id="user-form" class="row">
+              <input id="user-input" type="text" placeholder="chess.com username" autocomplete="off" spellcheck="false">
+              <button class="btn" type="submit">Show</button>
+            </form>
+          </div>
+          <div id="games-list" class="games-list"><p class="muted empty">Enter your username to see your recent games.</p></div>
+        </section>
+        <section class="home-card">
+          <div class="card-head"><h2>Recently reviewed</h2></div>
+          <div id="history-list" class="games-list"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================== Review ===================== -->
+  <main id="view-review" class="view review-view" hidden>
+    <section class="board-col">
+      <div class="player-bar" id="player-top"></div>
+      <div class="board-row">
+        <div class="evalbar" id="evalbar" title="Evaluation">
+          <div class="evalbar-white" id="evalbar-white"></div>
+          <span class="evalbar-label" id="evalbar-label"></span>
+        </div>
+        <div class="board-holder"><div id="board" class="board"></div></div>
+      </div>
+      <div class="player-bar" id="player-bottom"></div>
+      <div class="controls">
+        <button class="btn ctl" id="nav-first" title="First move (↑)" aria-label="First move">⏮</button>
+        <button class="btn ctl" id="nav-prev" title="Previous move (←)" aria-label="Previous move">◀</button>
+        <button class="btn ctl" id="nav-next" title="Next move (→)" aria-label="Next move">▶</button>
+        <button class="btn ctl" id="nav-last" title="Last move (↓)" aria-label="Last move">⏭</button>
+        <span class="ctl-sep"></span>
+        <button class="btn ctl text" id="nav-key-prev" title="Previous key moment">‹ Key move</button>
+        <button class="btn ctl text" id="nav-key-next" title="Next key moment">Key move ›</button>
+        <span class="ctl-sep"></span>
+        <button class="btn ctl" id="nav-flip" title="Flip board (F)" aria-label="Flip board">⇅</button>
+      </div>
+    </section>
+
+    <section class="side-col">
+      <div class="side-top">
+        <button class="btn small ghost" id="btn-new-game">← New game</button>
+        <div class="progress" id="progress">
+          <div class="progress-text"><span id="progress-label">Loading engine…</span><span id="progress-detail" class="muted"></span></div>
+          <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+        </div>
+      </div>
+      <div class="panel summary" id="summary"></div>
+      <div class="panel move-card" id="move-card"></div>
+      <div class="panel graph-panel"><svg id="graph" class="graph" aria-label="Evaluation graph"></svg></div>
+      <div class="panel moves-panel">
+        <div class="opening" id="opening"></div>
+        <div class="moves" id="moves"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================== Openings: course list ===================== -->
+  <main id="view-openings" class="view openings-view" hidden>
+    <div class="openings-inner">
+      <div class="openings-head">
+        <div>
+          <h1>Opening trainer</h1>
+          <p class="lead">Learn the main lines move by move, then play them from memory. The app answers with the opponent's moves.</p>
+        </div>
+        <div class="seg" role="tablist" id="side-filter">
+          <button class="active" data-side="all">All</button>
+          <button data-side="w">As White</button>
+          <button data-side="b">As Black</button>
+        </div>
+      </div>
+      <div id="course-groups"></div>
+    </div>
+  </main>
+
+  <!-- ===================== Openings: one course ===================== -->
+  <main id="view-course" class="view course-view" hidden>
+    <section class="board-col">
+      <div class="trainer-banner" id="trainer-banner"></div>
+      <div class="board-holder"><div id="tboard" class="board"></div></div>
+      <div class="controls" id="learn-controls">
+        <button class="btn ctl" id="l-first" aria-label="Start of line" title="Start (↑)">⏮</button>
+        <button class="btn ctl" id="l-prev" aria-label="Previous move" title="Previous (←)">◀</button>
+        <button class="btn ctl primary-ctl" id="l-next" title="Next (→)">Next move ▶</button>
+        <button class="btn ctl" id="l-last" aria-label="End of line" title="End (↓)">⏭</button>
+      </div>
+      <div class="controls" id="practice-controls" hidden>
+        <button class="btn ctl text" id="p-hint">Hint</button>
+        <button class="btn ctl text" id="p-show">Show move</button>
+        <button class="btn ctl text" id="p-restart">Restart line</button>
+        <button class="btn ctl text" id="p-next-line">Next line ›</button>
+      </div>
+    </section>
+    <section class="side-col course-side">
+      <div class="course-top">
+        <button class="btn small ghost" id="btn-courses">← All openings</button>
+      </div>
+      <div class="panel course-head" id="course-head"></div>
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-mode="learn" role="tab">Learn</button>
+        <button class="tab" data-mode="practice" role="tab">Practice</button>
+      </div>
+      <div class="panel coach" id="coach"></div>
+      <div class="panel line-moves" id="line-moves"></div>
+      <div class="panel lines-panel">
+        <div class="lines-title">Lines in this course</div>
+        <div id="line-list" class="line-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="settings-dialog" class="dialog">
+    <form method="dialog" id="settings-form">
+      <h2>Settings</h2>
+      <label class="field">
+        <span>Engine</span>
+        <select id="set-engine">
+          <option value="full">Stockfish 19, full network (strongest)</option>
+          <option value="lite">Stockfish 19 Lite (faster to load, a little weaker)</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Analysis depth</span>
+        <select id="set-preset">
+          <option value="fast">Fast: depth 14</option>
+          <option value="standard">Standard: depth 18</option>
+          <option value="deep">Deep: depth 22 (slow)</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>CPU threads</span>
+        <input id="set-threads" type="number" min="1" max="32" step="1">
+      </label>
+      <label class="field">
+        <span>Your chess.com username <small class="muted">(lists your games and puts your side at the bottom)</small></span>
+        <input id="set-username" type="text" autocomplete="off" spellcheck="false">
+      </label>
+      <p class="hint" id="isolation-note"></p>
+      <div class="row end">
+        <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+        <button class="btn primary" value="save" id="settings-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
